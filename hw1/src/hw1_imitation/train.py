@@ -20,7 +20,7 @@ from hw1_imitation.data import (
     load_pusht_zarr,
 )
 from hw1_imitation.model import build_policy, PolicyType
-from hw1_imitation.evaluation import Logger
+from hw1_imitation.evaluation import Logger, evaluate_policy
 
 LOGDIR_PREFIX = "exp"
 
@@ -117,6 +117,10 @@ def run_training(config: TrainConfig) -> None:
         chunk_size=config.chunk_size,
         hidden_dims=config.hidden_dims,
     ).to(device)
+    
+    # model = model.compile()
+    
+    optimizer = torch.optim.Adam(params=model.parameters(), lr=config.lr)
 
     exp_name = f"seed_{config.seed}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
     if config.exp_name is not None:
@@ -126,8 +130,49 @@ def run_training(config: TrainConfig) -> None:
         project=config.wandb_project, config=config_to_dict(config), name=exp_name
     )
     logger = Logger(log_dir)
+    
+    step = 0
 
     ### TODO: PUT YOUR MAIN TRAINING LOOP HERE ###
+    for epoch in range(config.num_epochs):
+        
+        running_loss = 0.0
+        model.train()
+        
+        for batch_idx, data in enumerate(loader):
+            step += 1
+            states, action_chuncks = data
+            
+            states = states.to(device)
+            action_chuncks = action_chuncks.to(device)
+            
+            optimizer.zero_grad(set_to_none=None)
+            
+            loss = model.compute_loss(state=states, action_chunk=action_chuncks)
+            
+            loss.backward()
+            optimizer.step()
+            
+            running_loss += loss.item()
+            
+        epoch_loss = running_loss / len(loader)
+        
+        print(f"Epoch: {epoch+1}, Loss: {epoch_loss:.6}")
+        
+        evaluate_policy(
+            model=model,
+            normalizer=normalizer,
+            device=device,
+            chunk_size=config.chunk_size,
+            video_size=config.video_size,
+            num_video_episodes=config.num_video_episodes,
+            flow_num_steps=config.flow_num_steps,
+            step=step,
+            logger=logger
+        )
+            
+            
+    
 
     logger.dump_for_grading()
 

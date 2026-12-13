@@ -46,13 +46,31 @@ class MSEPolicy(BasePolicy):
         hidden_dims: tuple[int, ...] = (128, 128),
     ) -> None:
         super().__init__(state_dim, action_dim, chunk_size)
-
+        
+        self.model = nn.Sequential(
+            nn.Linear(state_dim, hidden_dims[0]),
+            nn.ReLU(),
+        )
+        
+        for i, _ in enumerate(hidden_dims[:-1]):
+            self.model.append(nn.Linear(hidden_dims[i], hidden_dims[i + 1]))
+            self.model.append(nn.ReLU())
+            
+        self.model.append(nn.Linear(hidden_dims[-1], chunk_size * action_dim))
+        
     def compute_loss(
         self,
         state: torch.Tensor,
         action_chunk: torch.Tensor,
     ) -> torch.Tensor:
-        raise NotImplementedError
+        
+        # forward pass
+        predicted_chunk = self.model(state)
+        
+        # compute mse loss
+        action_chunk = action_chunk.view(-1, self.chunk_size * self.action_dim)
+        # print(predicted_chunk.shape, action_chunk.shape)
+        return nn.functional.mse_loss(predicted_chunk, action_chunk)
 
     def sample_actions(
         self,
@@ -60,7 +78,11 @@ class MSEPolicy(BasePolicy):
         *,
         num_steps: int = 10,
     ) -> torch.Tensor:
-        raise NotImplementedError
+        # forward pass
+        predicted_chunk = self.model(state)
+        
+        # reshape to (batch, chunk_size, action_dim)
+        return predicted_chunk.view(-1, self.chunk_size, self.action_dim)
 
 
 class FlowMatchingPolicy(BasePolicy):
